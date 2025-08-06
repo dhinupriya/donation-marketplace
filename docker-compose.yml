@@ -1,0 +1,139 @@
+version: '3.8'
+
+services:
+  # MongoDB Database
+  mongodb:
+    image: mongo:6.0
+    container_name: donation-marketplace-mongodb
+    restart: always
+    environment:
+      MONGO_INITDB_ROOT_USERNAME: admin
+      MONGO_INITDB_ROOT_PASSWORD: password123
+      MONGO_INITDB_DATABASE: donation_marketplace
+    ports:
+      - "27017:27017"
+    volumes:
+      - mongodb_data:/data/db
+      - ./mongo-init.js:/docker-entrypoint-initdb.d/mongo-init.js:ro
+    networks:
+      - donation-network
+
+  # Eureka Server for Service Discovery
+  eureka-server:
+    build:
+      context: ./eureka-server
+      dockerfile: Dockerfile
+    container_name: donation-marketplace-eureka
+    restart: always
+    ports:
+      - "8761:8761"
+    environment:
+      - SPRING_PROFILES_ACTIVE=docker
+    networks:
+      - donation-network
+    depends_on:
+      - mongodb
+
+  # User Service
+  user-service:
+    build:
+      context: ./user-service
+      dockerfile: Dockerfile
+    container_name: donation-marketplace-user-service
+    restart: always
+    ports:
+      - "8081:8081"
+    environment:
+      - SPRING_PROFILES_ACTIVE=docker
+      - SPRING_DATA_MONGODB_URI=mongodb://admin:password123@mongodb:27017/donation_marketplace?authSource=admin
+      - JWT_SECRET=your-super-secret-jwt-key-for-donation-marketplace-2024
+    networks:
+      - donation-network
+    depends_on:
+      - mongodb
+      - eureka-server
+
+  # Item Service
+  item-service:
+    build:
+      context: ./item-service
+      dockerfile: Dockerfile
+    container_name: donation-marketplace-item-service
+    restart: always
+    ports:
+      - "8084:8084"
+    environment:
+      - SPRING_PROFILES_ACTIVE=docker
+      - SPRING_DATA_MONGODB_URI=mongodb://admin:password123@mongodb:27017/donation_marketplace?authSource=admin
+    networks:
+      - donation-network
+    depends_on:
+      - mongodb
+      - eureka-server
+
+  # Donor Service
+  donor-service:
+    build:
+      context: ./donor-service
+      dockerfile: Dockerfile
+    container_name: donation-marketplace-donor-service
+    restart: always
+    ports:
+      - "8082:8082"
+    environment:
+      - SPRING_PROFILES_ACTIVE=docker
+      - SPRING_DATA_MONGODB_URI=mongodb://admin:password123@mongodb:27017/donation_marketplace?authSource=admin
+    networks:
+      - donation-network
+    depends_on:
+      - mongodb
+      - eureka-server
+      - item-service
+
+  # Receiver Service
+  receiver-service:
+    build:
+      context: ./receiver-service
+      dockerfile: Dockerfile
+    container_name: donation-marketplace-receiver-service
+    restart: always
+    ports:
+      - "8083:8083"
+    environment:
+      - SPRING_PROFILES_ACTIVE=docker
+      - SPRING_DATA_MONGODB_URI=mongodb://admin:password123@mongodb:27017/donation_marketplace?authSource=admin
+    networks:
+      - donation-network
+    depends_on:
+      - mongodb
+      - eureka-server
+      - item-service
+
+  # API Gateway
+  api-gateway:
+    build:
+      context: ./api-gateway
+      dockerfile: Dockerfile
+    container_name: donation-marketplace-api-gateway
+    restart: always
+    ports:
+      - "8080:8080"
+    environment:
+      - SPRING_PROFILES_ACTIVE=docker
+      - JWT_SECRET=your-super-secret-jwt-key-for-donation-marketplace-2024
+    networks:
+      - donation-network
+    depends_on:
+      - eureka-server
+      - user-service
+      - donor-service
+      - receiver-service
+      - item-service
+
+volumes:
+  mongodb_data:
+    driver: local
+
+networks:
+  donation-network:
+    driver: bridge 
